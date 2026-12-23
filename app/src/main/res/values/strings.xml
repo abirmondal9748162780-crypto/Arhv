@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Moon AI</string>
+    <string name="cd_moon_logo">Moon AI crescent logo</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_start_voice_call">Start live voice call</string>
+    <string name="cd_end_voice_call">End voice call</string>
+    <string name="cd_toggle_mic">Toggle microphone</string>
+    <string name="cd_toggle_camera">Toggle camera framing</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_toggle_chat">Toggle chat drawer</string>
+    <string name="cd_reset_camera">Reset 3D camera</string>
+    <string name="cd_whisper_input">Send a whisper message</string>
+    <string name="cd_close">Close</string>
+</resources>

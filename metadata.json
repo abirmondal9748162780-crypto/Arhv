@@ -1,0 +1,6 @@
+{
+  "name": "Moon AI",
+  "description": "Talk and live voice-call with Columbina Hyposelenia, an interactive 3D Frost Moon Goddess companion powered by your Gemini API key.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
