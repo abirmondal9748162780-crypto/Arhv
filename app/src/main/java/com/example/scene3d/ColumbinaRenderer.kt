@@ -1,15 +1,12 @@
 package com.example.scene3d
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES20
-import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.model.CameraPreset
 import com.example.model.ColumbinaMood
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -48,9 +45,16 @@ private data class SpiritConfig(
 )
 
 class ColumbinaRenderer(
-  private val context: Context,
   private val onReady: () -> Unit = {},
-) : GLSurfaceView.Renderer {
+) {
+
+  private val pendingModel = AtomicReference<LoadedGltfModel?>(null)
+  @Volatile private var cachedModel: LoadedGltfModel? = null
+  private var stagingModel: LoadedGltfModel? = null
+  private val stagingTexIds = HashMap<String, Int>()
+  private var stagingTexKeys: List<String> = emptyList()
+  private var stagingTexIdx = 0
+  private var modelUploaded = false
 
   // Thread-safe target parameters updated from UI thread
   @Volatile private var targetYawDeg = 6f
@@ -192,7 +196,12 @@ class ColumbinaRenderer(
     applyPreset(if (isCall) CameraPreset.PORTRAIT else CameraPreset.FULL_SCENE, isCall)
   }
 
-  override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+  fun setPreloadedModel(model: LoadedGltfModel) {
+    cachedModel = model
+    pendingModel.set(model)
+  }
+
+  fun onSurfaceCreated() {
     GLES20.glClearColor(0.012f, 0.016f, 0.036f, 1.0f)
     GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     GLES20.glDepthFunc(GLES20.GL_LEQUAL)
@@ -213,17 +222,26 @@ class ColumbinaRenderer(
     motes = MoonSceneGeometry.createMotes(58)
 
     whiteTex = createSolidWhiteTexture()
-    loadColumbinaModel()
-    onReady()
+    // Reset any GPU handles if EGL context was recreated and re-queue the cached model
+    modelParts = emptyList()
+    stagingModel = null
+    stagingTexIds.clear()
+    stagingTexKeys = emptyList()
+    stagingTexIdx = 0
+    modelUploaded = false
+    cachedModel?.let { pendingModel.set(it) }
   }
 
-  override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+  fun onSurfaceChanged(width: Int, height: Int) {
     GLES20.glViewport(0, 0, width, height)
     aspect = if (height > 0) width.toFloat() / height.toFloat() else 1f
     Matrix.perspectiveM(projMatrix, 0, 38f, aspect, 0.12f, 45f)
   }
 
-  override fun onDrawFrame(gl: GL10?) {
+  fun onDrawFrame() {
+    // Upload preloaded glTF textures 1-per-frame so no single frame ever stalls
+    pumpModelUpload()
+
     val now = System.nanoTime()
     val dt = ((now - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.06f)
     lastFrameNs = now
@@ -288,33 +306,46 @@ class ColumbinaRenderer(
     drawPointCloud(motes, time, 0.85f, moodR * 0.6f + 0.4f, moodG * 0.6f + 0.4f, moodB * 0.6f + 0.4f, isRising = true)
   }
 
-  private fun loadColumbinaModel() {
-    val loaded = try {
-      GltfModelLoader.loadFromAssets(context, "columbina")
-    } catch (_: Throwable) {
+  private fun pumpModelUpload() {
+    if (modelUploaded) return
+
+    if (stagingModel == null) {
+      val ready = pendingModel.getAndSet(null) ?: return
+      stagingModel = ready
+      stagingTexKeys = ready.textures.keys.toList()
+      stagingTexIds.clear()
+      stagingTexIdx = 0
+    }
+
+    val loaded = stagingModel ?: return
+    if (stagingTexIdx < stagingTexKeys.size) {
+      val key = stagingTexKeys[stagingTexIdx++]
+      val bmp = loaded.textures[key]
+      if (bmp != null && !bmp.isRecycled) {
+        stagingTexIds[key] = uploadTexture(bmp)
+      }
       return
     }
 
-    val texIds = HashMap<String, Int>()
-    for ((path, bmp) in loaded.textures) {
-      texIds[path] = uploadTexture(bmp)
-      bmp.recycle()
-    }
-
-    val parts = ArrayList<GpuMeshPart>()
+    // All textures uploaded; now upload mesh VBOs/IBOs and finish
+    val parts = ArrayList<GpuMeshPart>(loaded.parts.size)
     for (p in loaded.parts) {
       val buffers = IntArray(4)
       GLES20.glGenBuffers(4, buffers, 0)
 
+      p.positions.position(0)
       GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[0])
       GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, p.positions.capacity() * 4, p.positions, GLES20.GL_STATIC_DRAW)
 
+      p.normals.position(0)
       GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[1])
       GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, p.normals.capacity() * 4, p.normals, GLES20.GL_STATIC_DRAW)
 
+      p.uvs.position(0)
       GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[2])
       GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, p.uvs.capacity() * 4, p.uvs, GLES20.GL_STATIC_DRAW)
 
+      p.indices.position(0)
       GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffers[3])
       GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, p.indices.capacity() * 2, p.indices, GLES20.GL_STATIC_DRAW)
 
@@ -325,7 +356,7 @@ class ColumbinaRenderer(
           vboUv = buffers[2],
           ibo = buffers[3],
           indexCount = p.indexCount,
-          textureId = texIds[p.texturePath] ?: whiteTex,
+          textureId = stagingTexIds[p.texturePath] ?: whiteTex,
           isFaceOrEye = p.isFaceOrEye,
         ),
       )
@@ -333,6 +364,9 @@ class ColumbinaRenderer(
     GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
     modelParts = parts
+    stagingModel = null
+    modelUploaded = true
+    onReady()
   }
 
   private fun drawColumbina(time: Float) {

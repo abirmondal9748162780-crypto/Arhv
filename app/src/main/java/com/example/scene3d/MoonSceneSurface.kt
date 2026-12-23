@@ -1,6 +1,7 @@
 package com.example.scene3d
 
-import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
@@ -16,6 +17,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.model.CameraPreset
 import com.example.model.ColumbinaMood
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun MoonSceneSurface(
@@ -29,18 +32,29 @@ fun MoonSceneSurface(
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
   val renderer = remember {
-    ColumbinaRenderer(context.applicationContext, onReady = onSceneReady)
+    ColumbinaRenderer(
+      onReady = {
+        mainHandler.post { onSceneReady() }
+      },
+    )
   }
 
   val glView = remember {
-    GLSurfaceView(context).apply {
-      setEGLContextClientVersion(2)
-      setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-      preserveEGLContextOnPause = true
-      setRenderer(renderer)
-      renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    GLTextureView(context, renderer)
+  }
+
+  // Load and decode the 3D Columbina glTF model & PNG textures strictly off the UI/GL threads
+  LaunchedEffect(Unit) {
+    val loaded = withContext(Dispatchers.IO) {
+      runCatching { GltfModelLoader.loadFromAssets(context.applicationContext, "columbina") }.getOrNull()
+    }
+    if (loaded != null) {
+      renderer.setPreloadedModel(loaded)
+    } else {
+      onSceneReady()
     }
   }
 
@@ -68,7 +82,7 @@ fun MoonSceneSurface(
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose {
       lifecycleOwner.lifecycle.removeObserver(observer)
-      glView.onPause()
+      glView.release()
     }
   }
 
