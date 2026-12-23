@@ -19,7 +19,8 @@ data class GltfMeshPart(
   val uvs: FloatBuffer,
   val indices: ShortBuffer,
   val indexCount: Int,
-  val isFaceOrEye: Boolean,
+  val materialKind: Int,
+  val meshIndex: Int,
 )
 
 data class LoadedGltfModel(
@@ -240,7 +241,15 @@ object GltfModelLoader {
         }
         idxBuf.position(0)
 
-        val isFaceOrEye = matIdx == 3 || matIdx == 4 || meshIdx in listOf(6, 7, 8, 11, 13)
+        // materialKind: 0=hair, 1=body skin/veil, 2=dress, 3=face/eyes/mouth, 4=eye mask
+        val matKind = when (matIdx) {
+          0 -> 0
+          1 -> 1
+          2 -> 2
+          3 -> 3
+          4 -> 4
+          else -> 2
+        }
         parts.add(
           GltfMeshPart(
             name = meshName,
@@ -250,7 +259,8 @@ object GltfModelLoader {
             uvs = uvBuf,
             indices = idxBuf,
             indexCount = idxCount,
-            isFaceOrEye = isFaceOrEye,
+            materialKind = matKind,
+            meshIndex = meshIdx,
           ),
         )
       }

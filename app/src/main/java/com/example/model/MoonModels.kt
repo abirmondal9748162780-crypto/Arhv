@@ -68,7 +68,7 @@ data class AppSettings(
   companion object {
     const val DEFAULT_CHAT_MODEL = "gemini-3.5-flash-lite"
     const val DEFAULT_TTS_MODEL = "gemini-3.8-flash-lite-tts"
-    const val DEFAULT_VOICE_NAME = "Aoede"
+    const val DEFAULT_VOICE_NAME = "Leda"
 
     val CHAT_MODEL_OPTIONS = listOf(
       "gemini-3.5-flash-lite",
@@ -83,11 +83,11 @@ data class AppSettings(
     )
 
     val VOICE_OPTIONS = listOf(
-      "Aoede" to "Airy & gentle",
-      "Leda" to "Soft & youthful",
-      "Kore" to "Calm & poised",
+      "Leda" to "Soft & airy (closest)",
+      "Aoede" to "Gentle & melodic",
+      "Despina" to "Silky & dreamy",
       "Zephyr" to "Light & breezy",
-      "Despina" to "Smooth & dreamy",
+      "Kore" to "Calm & poised",
     )
   }
 }

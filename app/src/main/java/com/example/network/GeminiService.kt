@@ -152,7 +152,7 @@ class GeminiService {
     }
 
     runCatching {
-      val prompt = "Speak softly, calmly, dreamily, and unhurriedly as a serene young moon goddess: $text"
+      val prompt = "Read aloud in a very soft, silky, airy, delicate young woman's voice—slightly high and gentle, calm, unhurried, breathy, crystal clear, with quiet ethereal warmth and tender melodic poise, never loud or energetic. Speak intimately as Columbina: $text"
       val payload = JSONObject().apply {
         put(
           "contents",

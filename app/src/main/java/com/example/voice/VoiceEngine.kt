@@ -42,8 +42,21 @@ class VoiceEngine(private val context: Context) {
     localTts = TextToSpeech(context.applicationContext) { status ->
       if (status == TextToSpeech.SUCCESS) {
         localTts?.language = Locale.US
-        localTts?.setPitch(1.06f)
-        localTts?.setSpeechRate(0.90f)
+        // Prefer a clear, soft female voice if present on device
+        runCatching {
+          val voices = localTts?.voices.orEmpty()
+          val softFemale = voices.firstOrNull { v ->
+            v.locale.language == "en" && !v.isNetworkConnectionRequired &&
+              (v.name.contains("sfg", ignoreCase = true) ||
+                v.name.contains("female", ignoreCase = true) ||
+                v.name.contains("aria", ignoreCase = true) ||
+                v.name.contains("samantha", ignoreCase = true) ||
+                v.name.contains("tpf", ignoreCase = true))
+          }
+          if (softFemale != null) localTts?.voice = softFemale
+        }
+        localTts?.setPitch(1.14f)
+        localTts?.setSpeechRate(0.88f)
         ttsReady = true
       }
     }
